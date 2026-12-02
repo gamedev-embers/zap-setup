@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	sls "github.com/aliyun/aliyun-log-go-sdk"
 	"github.com/stretchr/testify/assert"
+	cls "github.com/tencentcloud/tencentcloud-cls-sdk-go"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -31,8 +31,8 @@ func TestUtils_fields2logs(t *testing.T) {
 	}
 	t.Run("no stacktrace", func(t *testing.T) {
 		enc.Stack = ""
-		L := func(k, v string) *sls.LogContent {
-			return &sls.LogContent{
+		L := func(k, v string) *cls.Log_Content {
+			return &cls.Log_Content{
 				Key:   &k,
 				Value: &v,
 			}
@@ -46,13 +46,13 @@ func TestUtils_fields2logs(t *testing.T) {
 		assert.Equal(L("caller", "the/file:9527"), l.Contents[3])
 		assert.Equal(L("int", "1"), l.Contents[4])
 		assert.Equal(L("str", "value"), l.Contents[5])
-		assert.Equal(uint32(enc.Time.Unix()), *l.Time)
+		assert.Equal(enc.Time.Unix(), *l.Time)
 	})
 
 	t.Run("stacktrace", func(t *testing.T) {
 		enc.Stack = "this is test traces"
-		L := func(k, v string) *sls.LogContent {
-			return &sls.LogContent{
+		L := func(k, v string) *cls.Log_Content {
+			return &cls.Log_Content{
 				Key:   &k,
 				Value: &v,
 			}
@@ -67,12 +67,14 @@ func TestUtils_fields2logs(t *testing.T) {
 		assert.Equal(L("stacktrace", "this is test traces"), l.Contents[4])
 		assert.Equal(L("int", "1"), l.Contents[5])
 		assert.Equal(L("str", "value"), l.Contents[6])
-		assert.Equal(uint32(enc.Time.Unix()), *l.Time)
+		assert.Equal(enc.Time.Unix(), *l.Time)
 	})
 
 }
 
-func BenchmarkUtils_fields2logs(b *testing.B) {
+var benchmarkLog *cls.Log
+
+func BenchmarkFields2logs(b *testing.B) {
 	enc := zapcore.Entry{
 		Time:    time.Date(2022, 04, 01, 0, 0, 0, 0, time.Local),
 		Message: "hello",
@@ -81,6 +83,10 @@ func BenchmarkUtils_fields2logs(b *testing.B) {
 			File:    "/path/to/the/file",
 			Line:    9527,
 		},
+	}
+	headerSize := 4
+	if enc.Stack != "" {
+		headerSize = 5
 	}
 	buildFields := func(size int, typeName string) []zap.Field {
 		rs := make([]zap.Field, size)
@@ -100,18 +106,21 @@ func BenchmarkUtils_fields2logs(b *testing.B) {
 
 	for _, size := range []int{1, 3, 5, 10, 30} {
 		for _, typeName := range []string{"int", "str"} {
-			name := fmt.Sprintf("%s/fields=%d", typeName, size)
+			name := fmt.Sprintf("type_%s/fields_%d", typeName, size)
 			fields := buildFields(size, typeName)
-			runtime.GC()
 			b.Run(name, func(b *testing.B) {
-				for i := 0; i <= b.N; i++ {
-					l := fields2logs(enc, fields)
-					if l == nil {
-						b.Fatalf("nil result")
-					}
-					if len(l.Contents)-4 != size {
-						b.Fatalf("invalid size")
-					}
+				runtime.GC()
+				l := fields2logs(enc, fields)
+				if l == nil {
+					b.Fatalf("nil result")
+				}
+				if len(l.Contents)-headerSize != size {
+					b.Fatalf("invalid size: got %d want %d", len(l.Contents)-headerSize, size)
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					benchmarkLog = fields2logs(enc, fields)
 				}
 			})
 		}
