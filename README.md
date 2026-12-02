@@ -69,6 +69,17 @@ func tencentCLS() zapsetup.Sink {
 
 ```
 
+# Benchmark
+单元测试:
+```bash
+go test ./...
+```
+
+性能测试:
+```bash
+go test -run='^$' -bench=. -benchmem ./...
+```
+
 # TODO 
 - [x] aliyun-sls-sink
 - [x] tencent-cls-sink
