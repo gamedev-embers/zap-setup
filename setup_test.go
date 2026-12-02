@@ -1,14 +1,25 @@
 package zapsetup
 
 import (
+	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 )
 
 func TestRootLogger(t *testing.T) {
 	assert := assert.New(t)
+
+	rootLogger.Logger = zap.New(
+		zapcore.NewCore(
+			zapcore.NewConsoleEncoder(defaultConfig().EncoderConfig),
+			zapcore.AddSync(io.Discard),
+			zapcore.DebugLevel,
+		),
+		zap.WithCaller(true),
+	)
 
 	log := RootLogger()
 	log.Info("ok")

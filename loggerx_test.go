@@ -2,6 +2,7 @@ package zapsetup
 
 import (
 	"fmt"
+	"io"
 	"strconv"
 	"testing"
 	"time"
@@ -10,6 +11,24 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
+
+func newTestLogger(opts ...Option) *LoggerX {
+	cfg := defaultConfig()
+	for _, opt := range opts {
+		opt(cfg)
+	}
+	core := zapcore.NewCore(
+		zapcore.NewConsoleEncoder(cfg.EncoderConfig),
+		zapcore.AddSync(io.Discard),
+		cfg.Level,
+	)
+	log := zap.New(core, zap.WithCaller(true))
+	return &LoggerX{
+		Logger: log,
+		level:  cfg.Level,
+		logf:   log.Sugar(),
+	}
+}
 
 type sinkForTest struct {
 	queue chan struct {
@@ -39,7 +58,7 @@ func TestLoggerX_WithSink_All(t *testing.T) {
 	assert := assert.New(t)
 	sink := newSinkForTest()
 	opt := WithLogLevel(zapcore.DebugLevel)
-	log := NewLogger(opt).WithSink(sink)
+	log := newTestLogger(opt).WithSink(sink)
 
 	for i := 0; i < 10; i++ {
 		msg := fmt.Sprintf("msg %d", i)
@@ -86,7 +105,7 @@ func TestLoggerX_WithSink_All(t *testing.T) {
 func TestLoggerX_WithSink_DisableInfoLevel(t *testing.T) {
 	assert := assert.New(t)
 	sink := newSinkForTest()
-	log := NewLogger().WithSink(sink, zapcore.WarnLevel)
+	log := newTestLogger().WithSink(sink, zapcore.WarnLevel)
 
 	for i := 0; i < 10; i++ {
 		msg := fmt.Sprintf("msg %d", i)
